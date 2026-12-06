@@ -217,7 +217,7 @@ class BrennenstuhlRCS1000Command(PT2262Command):
             symbol_low="F",
             symbol_high="0",
             width=5,
-            msb=False,
+            msb=True,
         )
 
         self.validate_channel(channel)
