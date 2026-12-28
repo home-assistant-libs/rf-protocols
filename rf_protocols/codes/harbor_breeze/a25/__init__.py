@@ -31,4 +31,3 @@ class HarborBreezeA25Button(IntEnum):
     def to_command(self, *, address: int) -> HarborBreezeA25Command:
         """Build a Harbor Breeze command for this button and address."""
         return HarborBreezeA25Command(address=address, command=self.value)
-

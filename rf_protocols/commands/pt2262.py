@@ -64,7 +64,7 @@ class PT2262Command(RadioFrequencyCommand):
         self,
         *,
         data: str,
-        timebase_us: int = 350, # length of a short pulse
+        timebase_us: int = 350,  # length of a short pulse
         frequency: int = 433_920_000,
         repeat_count: int = 5,
     ) -> None:
@@ -83,7 +83,9 @@ class PT2262Command(RadioFrequencyCommand):
         self.data = normalized_data
         self.timebase_us = timebase_us
 
-    def _encode_bits(self, val: int, symbol_low: str, symbol_high: str, width: int, msb: bool) -> str:
+    def _encode_bits(
+        self, val: int, symbol_low: str, symbol_high: str, width: int, msb: bool
+    ) -> str:
         """Encode an integer value into a string of symbols."""
         bits = format(val, f"0{width}b")
         if not msb:
@@ -111,6 +113,7 @@ class PT2262Command(RadioFrequencyCommand):
             timings.extend(symbols[symbol])
         timings.extend([short_us, -sync_low_us])
         return timings
+
 
 class ITTristateCommand(PT2262Command):
     """OOK command for Intertechno tristate devices."""
@@ -147,7 +150,7 @@ class ITTristateCommand(PT2262Command):
         )
 
         if channel is None:
-            tristatedata += "XX" # switch all channels
+            tristatedata += "XX"  # switch all channels
         else:
             self.validate_channel(channel)
             tristatedata += self._encode_bits(
@@ -159,7 +162,7 @@ class ITTristateCommand(PT2262Command):
             )
 
         if group is None:
-            tristatedata += "XX" # switch all groups
+            tristatedata += "XX"  # switch all groups
         else:
             self.validate_group(group)
             tristatedata += self._encode_bits(
@@ -170,7 +173,7 @@ class ITTristateCommand(PT2262Command):
                 msb=False,
             )
 
-        tristatedata += "0F" # symbol 9-10 fix in intertechno tristate
+        tristatedata += "0F"  # symbol 9-10 fix in intertechno tristate
         tristatedata += "FF" if onoff else "F0"
 
         super().__init__(
@@ -187,14 +190,20 @@ class ITTristateCommand(PT2262Command):
 
     def validate_group(self, group: int) -> None:
         if not (self.MIN_GROUP <= group <= self.MAX_GROUP):
-            raise ValueError(f"group must be between {self.MIN_GROUP} and {self.MAX_GROUP}")
+            raise ValueError(
+                f"group must be between {self.MIN_GROUP} and {self.MAX_GROUP}"
+            )
 
     def validate_channel(self, channel: int) -> None:
         if not (self.MIN_CHANNEL <= channel <= self.MAX_CHANNEL):
-            raise ValueError(f"channel must be between {self.MIN_CHANNEL} and {self.MAX_CHANNEL}")
+            raise ValueError(
+                f"channel must be between {self.MIN_CHANNEL} and {self.MAX_CHANNEL}"
+            )
+
 
 class BrennenstuhlRCS1000Command(PT2262Command):
     """OOK command for Brennenstuhl RCS1000 devices."""
+
     MIN_CHANNEL: Final = 1
     MAX_CHANNEL: Final = 4
 
@@ -222,14 +231,14 @@ class BrennenstuhlRCS1000Command(PT2262Command):
 
         self.validate_channel(channel)
         tristatedata += self._encode_bits(
-            val=2**(channel - 1),
+            val=2 ** (channel - 1),
             symbol_low="F",
             symbol_high="0",
             width=4,
             msb=False,
         )
 
-        tristatedata += "F" # symbol 10 fix in brennenstuhl RCS1000
+        tristatedata += "F"  # symbol 10 fix in brennenstuhl RCS1000
         tristatedata += "0F" if onoff else "F0"
 
         super().__init__(
@@ -240,9 +249,17 @@ class BrennenstuhlRCS1000Command(PT2262Command):
         )
 
     def validate_housecode(self, housecode: str) -> None:
-        if not isinstance(housecode, str) or len(housecode) != 5 or any(ch not in ("0", "1") for ch in housecode):
-            raise ValueError("housecode must be a 5-character string containing only '0' and '1'")
+        if (
+            not isinstance(housecode, str)
+            or len(housecode) != 5
+            or any(ch not in ("0", "1") for ch in housecode)
+        ):
+            raise ValueError(
+                "housecode must be a 5-character string containing only '0' and '1'"
+            )
 
     def validate_channel(self, channel: int) -> None:
         if not (self.MIN_CHANNEL <= channel <= self.MAX_CHANNEL):
-            raise ValueError(f"channel must be between {self.MIN_CHANNEL} and {self.MAX_CHANNEL}")
+            raise ValueError(
+                f"channel must be between {self.MIN_CHANNEL} and {self.MAX_CHANNEL}"
+            )
