@@ -40,12 +40,14 @@ References:
 """
 
 from __future__ import annotations
+
 from enum import IntEnum
-from typing import override, Optional, Union
+from typing import override
 
 from . import ModulationType, RadioFrequencyCommand
 
 _TIMEBASE = 200  # typical FS20 time base in microseconds
+
 
 class FS20CommandType(IntEnum):
     OFF = 0
@@ -81,6 +83,7 @@ class FS20CommandType(IntEnum):
     UNUSED_3 = 30
     UNUSED_4 = 31
 
+
 class FS20Command(RadioFrequencyCommand):
     """OOK command for FS20 devices"""
 
@@ -88,15 +91,15 @@ class FS20Command(RadioFrequencyCommand):
     housecode: int
     address: int
     command: FS20CommandType
-    extension: Optional[int]
+    extension: int | None
 
     def __init__(
         self,
         *,
-        housecode: Union[str, int], # 8 quaternary digits (1-4) or integer representing the house code
-        address: Union[str, int], # 4 quaternary digits (1-4) or integer representing the address/channel/key/group
+        housecode: str | int,  # 8 quaternary digits (1-4) or integer representing the house code
+        address: str | int,  # 4 quaternary digits (1-4) or integer representing the address/channel/key/group
         command: FS20CommandType,
-        extension: Optional[int] = None,
+        extension: int | None = None,
         frequency: int = 868_350_000,
         timebase_us: int = _TIMEBASE,
         repeat_count: int = 3,
@@ -119,13 +122,17 @@ class FS20Command(RadioFrequencyCommand):
         self.timebase_us = timebase_us
 
     @staticmethod
-    def _normalize_quaternary(value: Union[str, int], bits: int, name: str) -> int:
+    def _normalize_quaternary(value: str | int, bits: int, name: str) -> int:
         if isinstance(value, str):
             expected_len = bits // 2
             if not set(value).issubset({"1", "2", "3", "4"}):
-                raise ValueError(f"{name} must contain only symbols '1', '2', '3', and '4'")
+                raise ValueError(
+                    f"{name} must contain only symbols '1', '2', '3', and '4'"
+                )
             if len(value) != expected_len:
-                raise ValueError(f"{name} must be exactly {expected_len} characters long")
+                raise ValueError(
+                    f"{name} must be exactly {expected_len} characters long"
+                )
             tmp = 0
             for i, digit in enumerate(value):
                 tmp = tmp << 2
@@ -133,7 +140,7 @@ class FS20Command(RadioFrequencyCommand):
             return tmp
         elif isinstance(value, int):
             if value < 0 or value >= (1 << bits):
-                raise ValueError(f"{name} must be between 0 and { (1 << bits) - 1 }")
+                raise ValueError(f"{name} must be between 0 and {(1 << bits) - 1}")
             return value
         else:
             raise TypeError(f"{name} must be a string or integer")
@@ -146,14 +153,14 @@ class FS20Command(RadioFrequencyCommand):
             "1": [3 * self.timebase_us, -3 * self.timebase_us],
         }
 
-        data: str = "0000000000001" # preamble + startbit
+        data: str = "0000000000001"  # preamble + startbit
         ba = bytearray()
         ba.append(self.housecode >> 8)
         ba.append(self.housecode & 0xFF)
         ba.append(self.address)
         command_byte = self.command.value
         if self.extension is not None:
-            command_byte |= 0x20 # extension bit
+            command_byte |= 0x20  # extension bit
         ba.append(command_byte)
         if self.extension is not None:
             ba.append(self.extension)
@@ -167,11 +174,11 @@ class FS20Command(RadioFrequencyCommand):
 
         for byte in ba:
             data += f"{byte:08b}"
-            data += "0" if (byte.bit_count() % 2 == 0) else "1" # even parity
+            data += "0" if (byte.bit_count() % 2 == 0) else "1"  # even parity
 
         timings: list[int] = []
         for symbol in data:
             timings.extend(symbols[symbol])
-        timings.extend([2 * self.timebase_us, -10000]) # stopbit
+        timings.extend([2 * self.timebase_us, -10000])  # stopbit
 
         return timings

@@ -100,3 +100,146 @@ def test_kaku_command_group_without_channel_matches_explicit_channel_1() -> None
     implicit = KakuCommand(id=123, group=True, on=True).get_raw_timings()
     explicit = KakuCommand(id=123, group=True, channel=1, on=True).get_raw_timings()
     assert implicit == explicit
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"id": 47113, "group": False, "channel": 3, "on": True}, id="on"),
+        pytest.param({"id": 0, "group": False, "channel": 1, "on": False}, id="off"),
+        pytest.param(
+            {"id": (1 << 26) - 1, "group": True, "channel": 16, "on": False},
+            id="group",
+        ),
+        pytest.param(
+            {"id": 47113, "group": False, "channel": 2, "dimlevel": 60}, id="dim"
+        ),
+        pytest.param(
+            {"id": 47113, "group": True, "channel": 1, "dimlevel": 100},
+            id="group_dim",
+        ),
+    ],
+)
+def test_kaku_command_from_raw_timings_round_trip(kwargs: dict[str, object]) -> None:
+    """Decoding encoded timings gives back the command parameters."""
+    timings = KakuCommand(**kwargs).get_raw_timings()  # pyright: ignore[reportArgumentType]
+
+    decoded = KakuCommand.from_raw_timings(timings)
+
+    assert decoded is not None
+    assert decoded.id == kwargs["id"]
+    assert decoded.group == kwargs["group"]
+    assert decoded.channel == kwargs["channel"]
+    assert decoded.on == kwargs.get("on")
+    assert decoded.dimlevel == kwargs.get("dimlevel")
+
+
+def test_kaku_command_from_raw_timings_receiver_distortion() -> None:
+    """A frame with shortened pulses and stretched spaces decodes.
+
+    Receivers report pulses shorter and spaces longer than sent.
+    """
+    timings = KakuCommand(
+        id=0xCAC142, group=False, channel=1, on=False
+    ).get_raw_timings()
+    distorted = [
+        timing - 125 if timing > 0 else timing - 75 + (index % 3) * 25
+        for index, timing in enumerate(timings)
+    ]
+
+    decoded = KakuCommand.from_raw_timings(distorted)
+
+    assert decoded is not None
+    assert decoded.id == 0xCAC142
+    assert decoded.group is False
+    assert decoded.channel == 1
+    assert decoded.on is False
+
+
+@pytest.mark.parametrize("timebase_us", [250, 275, 375])
+def test_kaku_command_from_raw_timings_timebase(timebase_us: int) -> None:
+    """Frames with a different time base decode."""
+    timings = KakuCommand(
+        id=47113, group=False, channel=5, on=True, timebase_us=timebase_us
+    ).get_raw_timings()
+
+    decoded = KakuCommand.from_raw_timings(timings)
+
+    assert decoded is not None
+    assert decoded.channel == 5
+    assert decoded.timebase_us == 275
+
+
+def test_kaku_command_from_raw_timings_repeats_and_noise() -> None:
+    """The frame is found after noise and in a capture of several repeats."""
+    frame = KakuCommand(id=47113, group=False, channel=4, on=True).get_raw_timings()
+    noise = [300, -900, 900, -300, 300, -9000]
+
+    decoded = KakuCommand.from_raw_timings([*noise, *frame, *frame, *frame])
+
+    assert decoded is not None
+    assert decoded.id == 47113
+    assert decoded.channel == 4
+
+
+def test_kaku_command_from_raw_timings_starts_mid_frame() -> None:
+    """A capture that starts within a frame decodes the next repeat."""
+    frame = KakuCommand(id=47113, group=False, channel=4, on=False).get_raw_timings()
+
+    decoded = KakuCommand.from_raw_timings([*frame[41:], *frame])
+
+    assert decoded is not None
+    assert decoded.on is False
+
+
+def test_kaku_command_from_raw_timings_merges_same_sign() -> None:
+    """Spaces split in two and leading spaces do not break decoding."""
+    frame = KakuCommand(id=47113, group=False, channel=4, on=True).get_raw_timings()
+    split = [-500, frame[0], frame[1] // 2, frame[1] - frame[1] // 2, *frame[2:]]
+
+    decoded = KakuCommand.from_raw_timings(split)
+
+    assert decoded is not None
+    assert decoded.id == 47113
+
+
+def test_kaku_command_from_raw_timings_without_final_space() -> None:
+    """A capture that ends on the last pulse of a frame decodes."""
+    frame = KakuCommand(id=47113, group=False, channel=1, on=False).get_raw_timings()
+
+    decoded = KakuCommand.from_raw_timings(frame[:-3])
+
+    assert decoded is not None
+    assert decoded.on is False
+
+
+@pytest.mark.parametrize(
+    "timings",
+    [
+        pytest.param([], id="empty"),
+        pytest.param([275, -3025], id="sync_only"),
+        pytest.param(
+            KakuCommand(id=1, group=False, channel=1, on=True).get_raw_timings()[:60],
+            id="truncated",
+        ),
+        pytest.param([350, -1050, 1050, -350] * 24 + [350, -10850], id="other_protocol"),
+        pytest.param(
+            [
+                *KakuCommand(id=1, group=False, channel=1, on=True).get_raw_timings()[
+                    :20
+                ],
+                275,
+                -275,
+                275,
+                -275,
+                *KakuCommand(id=1, group=False, channel=1, on=True).get_raw_timings()[
+                    24:
+                ],
+            ],
+            id="x_symbol_outside_on_off_position",
+        ),
+    ],
+)
+def test_kaku_command_from_raw_timings_invalid(timings: list[int]) -> None:
+    """Timings without a valid KAKU frame decode to None."""
+    assert KakuCommand.from_raw_timings(timings) is None
